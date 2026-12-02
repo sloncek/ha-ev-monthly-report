@@ -81,3 +81,15 @@ test('decimal odometer readings and distances are visible without rounding to wh
  assert.equal(p.formatCell(1250,'monthly_distance_km'),'1,250');
  assert.equal(p.querySelector('#odometer-value').getAttribute('step'),'0.1');
 });
+
+
+test('Sheets status and manual synchronization follow the user language',()=>{
+ const p=panel('sl');
+ p.updateSheetsStatus({state:'success',added:1,updated:2,unchanged:3,last_success:'2025-01-31T12:00:00Z'});
+ assert.match(p.querySelector('#google-sheets-status').textContent,/Sinhronizirano/);
+ assert.match(p.querySelector('#google-sheets-status').textContent,/dodano: 1/);
+ assert.equal(p.querySelector('#sync-google-sheets').disabled,false);
+ p.hass=prefs('en');
+ p.updateSheetsStatus({state:'error',error:'google_sheets_api_disabled'});
+ assert.match(p.querySelector('#google-sheets-status').textContent,/API is disabled/);
+});

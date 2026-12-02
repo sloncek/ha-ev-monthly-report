@@ -24,6 +24,8 @@ class LedgerCoordinator(DataUpdateCoordinator):
         self._usage_synced = {}
         self._odometer_synced = {}
         self._client = None
+        from .sheets_controller import SheetsController
+        self.sheets = SheetsController(hass, self)
 
     async def async_initialize(self):
         data_dir = Path(self.hass.config.path(".storage", "energy_ledger", self.entry_id))
@@ -45,6 +47,7 @@ class LedgerCoordinator(DataUpdateCoordinator):
         await self._client.async_start()
 
     async def async_stop(self, _event=None):
+        await self.sheets.stop()
         if self._client:
             await self._client.async_stop()
             self._client = None
@@ -107,6 +110,7 @@ class LedgerCoordinator(DataUpdateCoordinator):
                 if month == self.selected_month:
                     if data.get("month") != month:
                         raise UpdateFailed("Local ledger returned a different report month")
+                    self.sheets.schedule()
                     return data
         except Exception as exc:
             raise UpdateFailed(f"Local ledger update failed: {type(exc).__name__}") from exc

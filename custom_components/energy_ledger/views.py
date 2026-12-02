@@ -33,6 +33,8 @@ class LedgerProxyView(HomeAssistantView):
 
     async def get(self, request, action):
         coordinator = coordinator_for(request)
+        if action == "sheets-status":
+            return web.json_response(coordinator.sheets.status, headers={"Cache-Control": "no-store"})
         if action == "register-history":
             path = "/api/v1/register/history"
         elif re.fullmatch(rf"register-{_MONTH}", action):
@@ -50,6 +52,8 @@ class LedgerProxyView(HomeAssistantView):
 
     async def post(self, request, action):
         coordinator = coordinator_for(request)
+        if action == "sheets-sync":
+            return web.json_response(await coordinator.sheets.sync(), headers={"Cache-Control": "no-store"})
         payload = await request.json()
         if not isinstance(payload, dict):
             raise web.HTTPBadRequest(text="JSON object required")

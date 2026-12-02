@@ -1,6 +1,6 @@
 {
   "domain": "energy_ledger",
-  "name": "Energy Ledger — EV monthly report",
+  "name": "Energy Ledger \u2014 EV monthly report",
   "after_dependencies": [],
   "codeowners": [
     "@sloncek"
@@ -16,8 +16,9 @@
   "requirements": [
     "fastapi==0.135.0",
     "python-multipart==0.0.32",
-    "pypdf==6.21.1"
+    "pypdf==6.21.1",
+    "google-auth[requests]==2.63.1"
   ],
   "single_config_entry": true,
-  "version": "0.4.5"
+  "version": "0.4.6"
 }
