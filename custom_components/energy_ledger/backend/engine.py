@@ -316,9 +316,10 @@ def create_app(data_dir: Path, config: dict):
         rate_eur_per_kwh: str
 
     class RegisterOdometerInput(BaseModel):
-        odometer_km: int = Field(ge=0,le=10000000)
+        odometer_km: Decimal = Field(ge=0,le=10000000)
         observed_at: str
         source: str = "manual"
+        provenance: dict = Field(default_factory=dict)
 
     def _register_call(function,*args):
         try:
@@ -359,8 +360,8 @@ def create_app(data_dir: Path, config: dict):
 
     @app.post("/api/v1/months/{month}/odometer")
     def register_odometer(month:str,data:RegisterOdometerInput,actor:str=Depends(auth_write)):
-        if data.source not in {"manual","ha_entity"}:
-            raise HTTPException(422,"source must be manual or ha_entity")
+        if data.source not in {"manual","ha_entity","ha_recorder_statistics"}:
+            raise HTTPException(422,"invalid odometer source")
         return _register_call(ev_register.set_odometer,month,data.model_dump(),actor)
 
     @app.get("/readyz")

@@ -22,6 +22,7 @@ class LedgerCoordinator(DataUpdateCoordinator):
         self.selected_month = entry.options.get("selected_month", datetime.now(ZoneInfo(self.timezone)).strftime("%Y-%m"))
         self.months = [self.selected_month]
         self._usage_synced = {}
+        self._odometer_synced = {}
         self._client = None
 
     async def async_initialize(self):
@@ -91,6 +92,14 @@ class LedgerCoordinator(DataUpdateCoordinator):
                         self._usage_synced[month] = time.monotonic()
                     except Exception as exc:
                         _LOGGER.warning("Vehicle energy history deferred for %s: %s", month, type(exc).__name__)
+            from .odometer_history import async_sync_odometer_month, recovery_months
+            for month in recovery_months(self.selected_month, current):
+                if time.monotonic() - self._odometer_synced.get(month, -3601) >= 3600:
+                    try:
+                        await async_sync_odometer_month(self.hass, self, month)
+                        self._odometer_synced[month] = time.monotonic()
+                    except Exception as exc:
+                        _LOGGER.warning("Vehicle odometer history deferred for %s: %s", month, type(exc).__name__)
             await self.request("POST", "/api/v1/runtime/ha-heartbeat", json={"entry_id": self.entry_id})
             while True:
                 month = self.selected_month

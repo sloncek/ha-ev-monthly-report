@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from .db import utcnow
+from .odometer import mileage, readings
 
 
 class RegisterError(ValueError):
@@ -111,14 +112,7 @@ def _calculate(db, conn, month):
     home_cents = None if wh is None or rate is None else int((Decimal(wh) * rate / 10).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     monthly = None if home_cents is None else home_cents + eligible
     opening = _opening(conn, month)
-    odo = record["odometer_km"] if record else None
-    previous = conn.execute("SELECT odometer_km FROM ev_register_month WHERE year_month<? AND odometer_km IS NOT NULL ORDER BY year_month DESC LIMIT 1", (month,)).fetchone()
-    distance = odo - previous[0] if odo is not None and previous else None
-    # Missing adjacent month is not exact calendar distance.
-    prev_month = f"{int(month[:4]) - (month[5:] == '01'):04d}-{12 if month[5:] == '01' else int(month[5:])-1:02d}"
-    adjacent = conn.execute("SELECT odometer_km FROM ev_register_month WHERE year_month=?", (prev_month,)).fetchone()
-    if not adjacent or adjacent[0] is None:
-        distance = None
+    measured = mileage(conn, month)
     return {
         "month": month, "status": "DRAFT", "home_kwh": None if wh is None else format(Decimal(wh)/1000, ".3f"),
         "reimbursement_rate": None if rate is None else format(rate, "f"), "home_reimbursement_eur": money(home_cents),
@@ -131,9 +125,7 @@ def _calculate(db, conn, month):
         "month_complete": month_complete,
         "ready_to_report": wh is not None and quality == "complete" and month_complete,
         "public_energy_complete": not unknown_energy, "source_quality": quality,
-        "odometer_km": odo, "monthly_distance_km": distance,
-        "odometer_observed_at": record["observed_at"] if record else None,
-        "odometer_source": record["odometer_source"] if record else None,
+        **measured,
         "expenses": [{**r, "gross_eur": money(r["gross_cents"]), "energy_kwh": None if r["energy_wh"] is None else format(Decimal(r["energy_wh"])/1000, ".3f"), "eligible": bool(r["eligible"])} for r in expenses],
         "source_sha256": record["source_sha256"] if record else None,
         "legacy": legacy or None,
@@ -157,6 +149,7 @@ def get_register(db, month, conn=None):
         result["current_source_quality"] = live["source_quality"]
         result["pending_delta_verified"] = live["source_quality"] == "complete" and live["month_complete"]
         result["ready_to_report"] = False
+        result.update(mileage(conn, month))
         return result
     return live
 
@@ -270,34 +263,56 @@ def set_rate(db, month, rate, actor):
 def set_odometer(db, month, payload, actor):
     month_valid(month)
     odo = number(payload["odometer_km"], Decimal("10000000"))
-    if odo != odo.to_integral_value():
-        raise RegisterError("odometer must be integer kilometres")
+    source = payload.get("source", "manual")
+    if source not in {"manual", "ha_entity", "ha_recorder_statistics"}:
+        raise RegisterError("invalid odometer source")
     try:
         observed = datetime.fromisoformat(payload["observed_at"].replace("Z", "+00:00"))
         from zoneinfo import ZoneInfo
-        if observed.tzinfo is None or observed.astimezone(ZoneInfo(db.timezone)).strftime("%Y-%m") != month:
+        local = observed.astimezone(ZoneInfo(db.timezone))
+        if observed.tzinfo is None or local.strftime("%Y-%m") != month:
+            raise ValueError
+        if source != "manual" and local.day != calendar.monthrange(local.year, local.month)[1]:
             raise ValueError
         if observed.astimezone(timezone.utc) > datetime.now(timezone.utc)+timedelta(minutes=5):
             raise ValueError
-    except ValueError:
-        raise RegisterError("observed_at must be timezone-aware, in selected month and not in the future")
+    except (ValueError, TypeError, AttributeError):
+        raise RegisterError("observed_at must be timezone-aware, in selected month and not in the future; automatic readings require the last local day")
+    provenance = payload.get("provenance") or {}
+    if not isinstance(provenance, dict):
+        raise RegisterError("invalid odometer provenance")
+    if source == "ha_recorder_statistics" and not all(provenance.get(k) for k in ("statistic_id", "period_start", "period_end", "method")):
+        raise RegisterError("recorder odometer requires statistic provenance")
     with db.transaction() as conn:
         _ensure(conn, month)
-        record = conn.execute("SELECT snapshot_json,odometer_source FROM ev_register_month WHERE year_month=?", (month,)).fetchone()
-        if record[0]:
-            raise RegisterError("reported month odometer is immutable", 409)
-        # Automated Home Assistant readings must not overwrite a manual reading.
-        if record[1] == "manual" and payload.get("source") != "manual":
+        frozen = conn.execute("SELECT snapshot_json FROM ev_register_month WHERE year_month=?", (month,)).fetchone()[0]
+        if frozen and source == "manual":
+            raise RegisterError("reported month odometer is immutable for manual edits", 409)
+        all_readings = readings(conn)
+        existing = all_readings.get(month)
+        # Reviewed manual/legacy readings take precedence over automatic telemetry.
+        if existing and existing["odometer_source"] in {"manual", "legacy_manual"} and source != "manual":
             return get_register(db, month, conn)
-        previous=conn.execute("SELECT odometer_km FROM ev_register_month WHERE year_month<? AND odometer_km IS NOT NULL ORDER BY year_month DESC LIMIT 1",(month,)).fetchone()
-        if previous and odo < previous[0]:
+        if existing and source != "manual" and existing.get("observed_at"):
+            previous_time = datetime.fromisoformat(existing["observed_at"].replace("Z", "+00:00"))
+            if previous_time.tzinfo and observed <= previous_time:
+                return get_register(db, month, conn)
+        earlier = [key for key in all_readings if key < month]
+        later = [key for key in all_readings if key > month]
+        if earlier and odo < Decimal(str(all_readings[max(earlier)]["odometer_km"])):
             raise RegisterError("odometer cannot decrease")
-        following=conn.execute("SELECT odometer_km FROM ev_register_month WHERE year_month>? AND odometer_km IS NOT NULL ORDER BY year_month LIMIT 1",(month,)).fetchone()
-        if following and odo > following[0]:
+        if later and odo > Decimal(str(all_readings[min(later)]["odometer_km"])):
             raise RegisterError("odometer cannot exceed a later known reading")
-        conn.execute("UPDATE ev_register_month SET odometer_km=?,observed_at=?,odometer_source=?,updated_at=? WHERE year_month=?",(int(odo),payload["observed_at"],payload.get("source","manual"),utcnow(),month))
-        db.audit(conn,actor,"REGISTER_ODOMETER","month",month,{"odometer_km":int(odo),"source":payload.get("source","manual")})
-    return get_register(db,month)
+        conn.execute(
+            "INSERT INTO ev_odometer_observation VALUES(?,?,?,?,?,?) ON CONFLICT(year_month) DO UPDATE SET "
+            "odometer_km=excluded.odometer_km,observed_at=excluded.observed_at,source=excluded.source,"
+            "provenance_json=excluded.provenance_json,updated_at=excluded.updated_at",
+            (month, str(odo), payload["observed_at"], source, _canonical(provenance), utcnow()),
+        )
+        db.audit(conn, actor, "REGISTER_ODOMETER", "month", month,
+                 {"odometer_km": str(odo), "observed_at": payload["observed_at"], "source": source,
+                  "provenance": provenance, "financial_snapshot_modified": False})
+    return get_register(db, month)
 
 
 def history(db):

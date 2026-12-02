@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .ev_register import month_valid
+from .odometer import readings as odometer_readings
 
 
 def _add_month(month, amount=1):
@@ -43,20 +44,18 @@ def get_mileage_forecast(db, month=None, timezone_name="UTC", plan=None, now=Non
     month_valid(selected)
     current = clock.astimezone(tz).strftime("%Y-%m")
     with db.connect() as conn:
-        rows = [dict(row) for row in conn.execute(
-            "SELECT year_month,odometer_km,odometer_source,observed_at,source_sha256 FROM ev_register_month WHERE odometer_km IS NOT NULL ORDER BY year_month"
-        )]
+        rows = list(odometer_readings(conn).values())
     readings, rejected = {}, []
     for row in rows:
         if row["year_month"] >= current or not _is_month_end(row, timezone_name):
             rejected.append(row["year_month"])
             continue
-        readings[row["year_month"]] = int(row["odometer_km"])
+        readings[row["year_month"]] = float(row["odometer_km"])
     measured = []
     for read_month, odometer in sorted(readings.items()):
         previous = _add_month(read_month, -1)
         if previous in readings:
-            distance = odometer - readings[previous]
+            distance = round(odometer - readings[previous], 6)
             if distance >= 0:
                 measured.append({"month": read_month, "km": distance})
             else:

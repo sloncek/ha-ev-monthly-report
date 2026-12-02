@@ -72,3 +72,12 @@ test('every static label and message placeholder has a matching Slovenian transl
  for(const node of p.querySelectorAll('[data-i18n], [data-i18n-aria-label]')){const key=node.getAttribute('data-i18n')||node.getAttribute('data-i18n-aria-label');assert.ok(Object.hasOwn(context.catalog,key),key);}
  vm.runInNewContext(source+'\nfor(const [en,sl] of Object.entries(PANEL_TRANSLATIONS.sl)){const slots=s=>[...s.matchAll(/\\{(\\d+)\\}/g)].map(x=>x[1]).sort().join();if(slots(en)!==slots(sl))throw Error(en);}',{HTMLElement:class{},customElements:{get:()=>true}});
 });
+
+
+test('decimal odometer readings and distances are visible without rounding to whole kilometres',()=>{
+ const p=panel('en');
+ assert.equal(p.formatCell(12345.6,'odometer_km'),'12,345.6');
+ assert.equal(p.formatCell(1250.1,'monthly_distance_km'),'1,250.1');
+ assert.equal(p.formatCell(1250,'monthly_distance_km'),'1,250');
+ assert.equal(p.querySelector('#odometer-value').getAttribute('step'),'0.1');
+});

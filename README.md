@@ -30,7 +30,7 @@ The sidebar report panel is installed with the integration. There is no separate
 
 ## Choose the right sensors
 
-- **Odometer:** an entity whose value is the vehicle's odometer in kilometres. Only observations received on the last day of the local calendar month count as automatic month-end readings. Otherwise enter the missing month-end reading manually.
+- **Odometer:** an entity reporting the vehicle’s odometer with a `km` or `mi` unit. Decimal readings are preserved; miles are converted to kilometres. Live automatic readings must fall on the last day of the configured local calendar month. The integration also checks the configured entity’s Recorder long-term statistics for the latest available completed hourly `state` bucket on that day. This recovers missed readings after a restart, provided the entity records suitable distance statistics. If no valid history exists, the reading stays missing; enter a manual reading in a draft month instead.
 - **Home charging energy:** a Recorder statistic measuring this EV's charging energy in kWh. It must have valid hourly cumulative `sum` statistics, normally from a `total` or `total_increasing` sensor. Whole-house energy is not a substitute for charging energy.
 - **Time zone:** the local time zone used for month boundaries, for example `Europe/Ljubljana`.
 
@@ -42,7 +42,7 @@ Open the integration's **Configure** dialog to update the sensor mappings, time 
 
 In the sidebar report, select a month and enter your reimbursement rate, public charging or other expenses. Mark a month as reported only after you have actually submitted that amount. The integration prepares text for your email; it does not send email or submit a claim.
 
-Reported months keep their original snapshots. Later energy corrections appear as a pending difference. Reimbursement rates and eligibility rules are user-supplied; the integration does not include a default employer tariff.
+Reported months keep their original financial snapshots. Recovered automatic mileage is stored separately with its source and observation period, so odometer readings and distances can be corrected without changing reported reimbursement amounts. Explicit manual and reviewed legacy readings take precedence over automatic telemetry. Later energy corrections appear as a pending difference. Reimbursement rates and eligibility rules are user-supplied; the integration does not include a default employer tariff.
 
 ## Optional PDF invoices and Moj Elektro
 
