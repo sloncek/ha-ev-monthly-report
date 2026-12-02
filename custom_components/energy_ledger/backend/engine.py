@@ -459,7 +459,7 @@ def create_app(data_dir: Path, config: dict):
             old = conn.execute("SELECT * FROM idempotency_record WHERE scope='invoice' AND key=?",(idempotency_key,)).fetchone()
             if old:
                 if old["request_hash"] != request_hash: raise HTTPException(409,"idempotency conflict")
-                return JSONResponse(json.loads(old["response_json"]),status_code=old["response_code"])
+                return JSONResponse({**json.loads(old["response_json"]), "already_uploaded": True},status_code=old["response_code"])
             job_id=uuid.uuid4().hex
             shutil.copyfile(settings.data_dir/"evidence"/digest[:2]/digest,settings.data_dir/"inbox"/f"{job_id}.pdf")
             payload={"job_id":job_id,"evidence_id":evidence_id,"sha256":digest,"status":"pending"}

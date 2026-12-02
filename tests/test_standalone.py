@@ -70,12 +70,20 @@ def test_invoice_upload_is_validated_and_processed_locally(tmp_path):
     kwargs = {'files': {'file': ('synthetic.pdf', body, 'application/pdf')},
               'headers': {'Idempotency-Key': 'synthetic-pdf'}}
     result = ledger.request('POST', '/api/v1/invoices', **kwargs)
-    assert ledger.request('POST', '/api/v1/invoices', **kwargs)['job_id'] == result['job_id']
+    assert not result.get('already_uploaded')
+    repeated = ledger.request('POST', '/api/v1/invoices', **kwargs)
+    assert repeated['job_id'] == result['job_id']
+    assert repeated['already_uploaded'] is True
     assert process_once(tmp_path/'inbox', tmp_path/'outbox', 'Europe/Ljubljana') == 1
     ledger.request('GET', '/api/v1/months/2026-03/summary')
     job = ledger.request('GET', '/api/v1/invoice-jobs/' + result['job_id'])
     assert job['state'] == 'REVIEW'
     assert job['progress']['terminal'] is True
+    repeated = ledger.request('POST', '/api/v1/invoices', **kwargs)
+    assert repeated['already_uploaded'] is True
+    assert repeated['job_id'] == result['job_id']
+    with ledger.app.state.ledger_db.connect() as conn:
+        assert conn.execute('SELECT COUNT(*) FROM invoice_import_job').fetchone()[0] == 1
 
 
 def test_instance_timezone_isolation_and_legacy_database_import(tmp_path):
