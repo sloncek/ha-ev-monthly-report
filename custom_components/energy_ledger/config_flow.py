@@ -1,5 +1,7 @@
 """Set up the standalone integration without a backend URL or API credentials."""
 import re
+from pathlib import Path
+from .sheets_sync import spreadsheet_id
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import voluptuous as vol
@@ -19,6 +21,11 @@ def valid_input(data):
         raise ValueError("invalid contract end month")
     if bool(data.get("moj_elektro_token")) != bool(data.get("moj_elektro_usage_point")):
         raise ValueError("both Moj Elektro fields are required")
+    if data.get("google_sheets_enabled"):
+        data["google_sheets_spreadsheet_id"] = spreadsheet_id(data.get("google_sheets_spreadsheet_id", ""))
+        path = Path(data.get("google_sheets_credentials_file", ""))
+        if not path.is_absolute() or not data.get("google_sheets_worksheet", "").strip():
+            raise ValueError("Google Sheets needs a private credential file and worksheet")
     return data
 
 
@@ -31,6 +38,10 @@ def schema(defaults, advanced=False):
     }
     if advanced:
         fields.update({
+            vol.Optional("google_sheets_enabled", default=defaults.get("google_sheets_enabled", False)): bool,
+            vol.Optional("google_sheets_spreadsheet_id", default=defaults.get("google_sheets_spreadsheet_id", "")): str,
+            vol.Optional("google_sheets_worksheet", default=defaults.get("google_sheets_worksheet", "HA Sync")): str,
+            vol.Optional("google_sheets_credentials_file", default=defaults.get("google_sheets_credentials_file", "")): str,
             vol.Optional("allowance_km", default=defaults.get("allowance_km", 0)): vol.All(vol.Coerce(int), vol.Range(min=0)),
             vol.Optional("contract_end_month", default=defaults.get("contract_end_month", "")): str,
             vol.Optional("moj_elektro_usage_point", default=defaults.get("moj_elektro_usage_point", "")): str,

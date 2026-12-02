@@ -50,6 +50,10 @@ PDF parsing runs locally inside Home Assistant's executor. The parser currently 
 
 Moj Elektro is optional. In **Configure**, enter both your usage point and your own Moj Elektro API token to enable reconciliation. Leave both fields empty to keep it disabled. Only this optional feature contacts the Moj Elektro API; ordinary reports and forecasts are local.
 
+## Optional Google Sheets synchronization
+
+From 0.4.6, enable a direct Google Sheets mirror in **Configure**, using a private service-account JSON file and a dedicated data tab. The integration checks existing monthly rows, adds missing months, leaves identical rows untouched and updates only changed values. No additional Docker container or n8n workflow is required. See [setup, comparison rules and troubleshooting](docs/google-sheets.md). Google Sheets API must be enabled and the spreadsheet shared with the service account; updating HACS alone does not grant Google access.
+
 ## Storage, access and backups
 
 Data is stored under:

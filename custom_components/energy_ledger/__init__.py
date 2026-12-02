@@ -36,7 +36,7 @@ async def async_setup_entry(hass, entry):
             hass,
             webcomponent_name="energy-ledger-native-panel",
             frontend_url_path="energy-ledger",
-            module_url=f"{panel_url}?v=0.4.5",
+            module_url=f"{panel_url}?v=0.4.6",
             sidebar_title=f"{coordinator.vehicle_name} · Energy Ledger",
             sidebar_icon="mdi:car-electric",
             require_admin=True,
@@ -66,6 +66,7 @@ async def _async_options_updated(hass, entry):
     if coordinator and any(
         coordinator.config.get(key) != {**entry.data, **entry.options}.get(key)
         for key in ("vehicle_name", "timezone", "odometer_entity", "home_energy_statistic",
-                    "allowance_km", "contract_end_month", "moj_elektro_usage_point", "moj_elektro_token")
+                    "allowance_km", "contract_end_month", "moj_elektro_usage_point", "moj_elektro_token", "google_sheets_enabled",
+                    "google_sheets_spreadsheet_id", "google_sheets_worksheet", "google_sheets_credentials_file")
     ):
         await hass.config_entries.async_reload(entry.entry_id)

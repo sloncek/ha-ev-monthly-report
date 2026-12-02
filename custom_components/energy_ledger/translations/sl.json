@@ -32,12 +32,16 @@
           "allowance_km": "Dovoljena kilometrina (0 izklopi načrt)",
           "contract_end_month": "Konec pogodbe (YYYY-MM, neobvezno)",
           "moj_elektro_usage_point": "Merilna točka Moj Elektro (neobvezno)",
-          "moj_elektro_token": "API žeton Moj Elektro (neobvezno)"
+          "moj_elektro_token": "API žeton Moj Elektro (neobvezno)",
+          "google_sheets_enabled": "Omogoči sinhronizacijo Google Sheets",
+          "google_sheets_spreadsheet_id": "ID ali povezava Google preglednice",
+          "google_sheets_worksheet": "Zavihek Google Sheets za podatke",
+          "google_sheets_credentials_file": "Pot do zasebne JSON datoteke servisnega računa v HA"
         }
       }
     },
     "error": {
-      "invalid_config": "Vnesi ime vozila, veljaven časovni pas in mesec pogodbe. Moj Elektro potrebuje merilno točko in API žeton."
+      "invalid_config": "Vnesi ime vozila, veljaven časovni pas in mesec pogodbe. Moj Elektro potrebuje merilno točko in API žeton. Za Google Sheets vnesi ID preglednice, ime zavihka in absolutno pot do zasebne datoteke."
     }
   }
 }

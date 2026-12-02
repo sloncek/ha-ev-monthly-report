@@ -167,7 +167,30 @@ const PANEL_TRANSLATIONS = {
     "complete": "popolna",
     "partial": "delna",
     "unknown": "neznana",
-    "unavailable": "ni na voljo"
+    "unavailable": "ni na voljo",
+    "Google Sheets synchronization": "Sinhronizacija Google Sheets",
+    "Sync now": "Sinhroniziraj zdaj",
+    "Disabled": "Izključeno",
+    "Waiting for first sync": "Čakam na prvo sinhronizacijo",
+    "Synchronizing": "Sinhronizacija poteka",
+    "Synchronized": "Sinhronizirano",
+    "Sync failed": "Sinhronizacija ni uspela",
+    "Last sync: {0} · added: {1} · updated: {2} · unchanged: {3}": "Zadnja sinhronizacija: {0} · dodano: {1} · posodobljeno: {2} · nespremenjeno: {3}",
+    "not yet": "še ni bilo",
+    "google_sheets_api_disabled": "Google Sheets API ni omogočen v projektu servisnega računa.",
+    "google_permission_denied": "Servisni račun nima dostopa. Preveri deljenje preglednice.",
+    "google_sync_failed": "Sinhronizacija ni uspela. Preveri povezavo in nastavitve.",
+    "credentials_file_unreadable": "Zasebne datoteke servisnega računa ni mogoče prebrati.",
+    "worksheet_not_found": "Izbrani zavihek ne obstaja.",
+    "missing_or_duplicate_headers": "Zavihek nima pravilnih enoličnih naslovov stolpcev.",
+    "formula_in_managed_cell": "Upravljana celica vsebuje formulo; preveri namenski podatkovni zavihek.",
+    "Google Sheets API is disabled in the service account project.": "Google Sheets API ni omogočen v projektu servisnega računa.",
+    "The service account cannot access the spreadsheet.": "Servisni račun nima dostopa do preglednice.",
+    "Synchronization failed. Check the connection and settings.": "Sinhronizacija ni uspela. Preveri povezavo in nastavitve.",
+    "The private credential file could not be read.": "Zasebne datoteke servisnega računa ni mogoče prebrati.",
+    "The selected worksheet does not exist.": "Izbrani zavihek ne obstaja.",
+    "The data tab needs unique supported headers.": "Podatkovni zavihek potrebuje pravilne enolične naslove.",
+    "A managed cell contains a formula. Use a dedicated data tab.": "Upravljana celica vsebuje formulo. Uporabi namenski podatkovni zavihek."
   }
 };
 const LEGACY_MESSAGE_KEYS = Object.fromEntries(Object.entries(PANEL_TRANSLATIONS.sl).map(([key,value])=>[value,key]));
@@ -182,6 +205,7 @@ class EnergyLedgerPanel extends HTMLElement {
     this._localePreferences=preferences;this._hass=value;
     if(!this._rendered)this.render();
     else if(changed)this.localize();
+    if(this._rendered)this.updateSheetsStatus();
     if(this.isConnected&&!this._resumeRequested)this.resumeLatest();
     if(this.isConnected)this.syncRegister();
   }
@@ -239,6 +263,7 @@ class EnergyLedgerPanel extends HTMLElement {
       <style>energy-ledger-native-panel tr.selected td{background:var(--secondary-background-color)}</style><main><h1 id="vehicle-heading"></h1><p id="message" style="position:sticky;top:0;background:var(--card-background-color);z-index:4" role="status" aria-live="polite"></p>
       <div class="toolbar"><label><span data-i18n="Selected month">Selected month</span> <select id="register-month" aria-label="Report month" data-i18n-aria-label="Report month"></select></label></div><nav aria-label="Ledger view" data-i18n-aria-label="Ledger view"><button id="ledger-tab" aria-pressed="true"><span data-i18n="Charging and expenses">Charging and expenses</span></button> <button id="forecast-tab" aria-pressed="false"><span data-i18n="Mileage forecast">Mileage forecast</span></button> <button id="deviations-tab" aria-pressed="false"><span data-i18n="Mileage deviations">Mileage deviations</span></button></nav>
       <section id="mileage-comparison" hidden><h2><span data-i18n="Actual versus expected mileage">Actual versus expected mileage</span></h2><p id="comparison-summary" role="status" aria-live="polite"><span data-i18n="Loading comparison …">Loading comparison …</span></p><div class="sheet-scroll" tabindex="0" aria-label="Mileage deviations, read only" data-i18n-aria-label="Mileage deviations, read only"><table id="comparison-table"><caption style="text-align:left;padding:8px"><span data-i18n="Completed months from this installation · a positive deviation means more driving">Completed months from this installation · a positive deviation means more driving</span></caption><thead><tr><th scope="col"><span data-i18n="Month">Month</span></th><th scope="col"><span data-i18n="Actual km">Actual km</span></th><th scope="col"><span data-i18n="Expected km">Expected km</span></th><th scope="col"><span data-i18n="Deviation km">Deviation km</span></th><th scope="col"><span data-i18n="Deviation %">Deviation %</span></th><th scope="col"><span data-i18n="Average km">Average km</span></th><th scope="col"><span data-i18n="Deviation from average km">Deviation from average km</span></th><th scope="col"><span data-i18n="Deviation from average %">Deviation from average %</span></th></tr></thead><tbody></tbody></table></div><p class="sheet-help"><span data-i18n="This retrospective comparison uses only earlier completed monthly distances from this installation. At least three earlier months with valid readings are required.">This retrospective comparison uses only earlier completed monthly distances from this installation. At least three earlier months with valid readings are required.</span></p></section>
+      <details id="google-sheets"><summary><span data-i18n="Google Sheets synchronization">Google Sheets synchronization</span></summary><p id="google-sheets-status" role="status" aria-live="polite"></p><button id="sync-google-sheets"><span data-i18n="Sync now">Sync now</span></button></details>
       <section id="sheet"><p class="sheet-help"><span data-i18n="One row per month. Grey values are calculated automatically. Blue buttons open the relevant input. On a phone, scroll the table horizontally.">One row per month. Grey values are calculated automatically. Blue buttons open the relevant input. On a phone, scroll the table horizontally.</span></p><div class="sheet-scroll" tabindex="0" aria-label="Monthly ledger, horizontally scrollable" data-i18n-aria-label="Monthly ledger, horizontally scrollable"><table id="register-history"><caption style="text-align:left;padding:8px"><span data-i18n="Charging and reimbursement ledger · amounts in €">Charging and reimbursement ledger · amounts in €</span></caption><thead><tr><th scope="col"><span data-i18n="Month">Month</span></th><th scope="col"><span data-i18n="Odometer km">Odometer km</span></th><th scope="col"><span data-i18n="Distance km">Distance km</span></th><th scope="col"><span data-i18n="Home kWh">Home kWh</span></th><th scope="col"><span data-i18n="Rate €/kWh">Rate €/kWh</span></th><th scope="col"><span data-i18n="Home €">Home €</span></th><th scope="col" class="manual"><span data-i18n="Public € ✎">Public € ✎</span></th><th scope="col" class="manual"><span data-i18n="Other € ✎">Other € ✎</span></th><th scope="col"><span data-i18n="Opening balance €">Opening balance €</span></th><th scope="col"><span data-i18n="Eligible €">Eligible €</span></th><th scope="col"><span data-i18n="To report €">To report €</span></th><th scope="col" class="manual"><span data-i18n="Reported € ✎">Reported € ✎</span></th><th scope="col"><span data-i18n="Closing balance €">Closing balance €</span></th><th scope="col"><span data-i18n="Status">Status</span></th></tr></thead><tbody></tbody></table></div><p id="history-status" class="sheet-help"></p></section>
       <section id="mileage" hidden><h2><span data-i18n="Mileage forecast from historical readings">Mileage forecast from historical readings</span></h2><p id="mileage-summary" role="status" aria-live="polite"><span data-i18n="Loading forecast …">Loading forecast …</span></p><p id="mileage-basis" class="sheet-help"></p><label><span data-i18n="Display range">Display range</span> <select id="forecast-range"><option value="12" data-i18n="Next 12 months">Next 12 months</option><option value="all" data-i18n="Until contract end">Until contract end</option></select></label><div class="sheet-scroll" tabindex="0" aria-label="Mileage forecast, read only" data-i18n-aria-label="Mileage forecast, read only"><table id="mileage-table"><caption style="text-align:left;padding:8px"><span data-i18n="Future mileage · forecasts, not actual readings">Future mileage · forecasts, not actual readings</span></caption><thead><tr><th scope="col"><span data-i18n="Month">Month</span></th><th scope="col"><span data-i18n="Forecast km">Forecast km</span></th><th scope="col"><span data-i18n="Forecast odometer">Forecast odometer</span></th><th scope="col"><span data-i18n="Contract allowance">Contract allowance</span></th><th scope="col"><span data-i18n="Deviation km">Deviation km</span></th><th scope="col"><span data-i18n="Seasonal comparison km">Seasonal comparison km</span></th><th scope="col"><span data-i18n="Seasonal odometer">Seasonal odometer</span></th></tr></thead><tbody></tbody></table></div><p id="mileage-scenarios" class="sheet-help"></p><p class="sheet-help"><span data-i18n="Forecasts do not affect reimbursement claims. New valid completed readings update future forecasts automatically; a mid-month reading is not a month-end reading. The seasonal comparison was not more accurate than the baseline in historical tests.">Forecasts do not affect reimbursement claims. New valid completed readings update future forecasts automatically; a mid-month reading is not a month-end reading. The seasonal comparison was not more accurate than the baseline in historical tests.</span></p></section>
       <section id="register"><h2 id="month-heading"><span data-i18n="Selected month">Selected month</span></h2><p id="register-summary" role="status" aria-live="polite"></p><p id="register-warning"></p><details id="report-editor"><summary><span data-i18n="✎ Reported amount and email text">✎ Reported amount and email text</span></summary><label><span data-i18n="Email text">Email text</span><textarea id="email-text" rows="2" readonly style="width:100%;box-sizing:border-box"></textarea></label><button id="copy-email"><span data-i18n="Copy text">Copy text</span></button><label><span data-i18n="Amount you actually reported (€)">Amount you actually reported (€)</span><input id="reported-amount" type="number" min="0" step="0.01"></label><button id="save-reported"><span data-i18n="Mark as reported">Mark as reported</span></button><p class="sheet-help"><span data-i18n="Send the email yourself. Confirm only the amount you actually reported. Reported months are protected; later differences are not automatic corrections.">Send the email yourself. Confirm only the amount you actually reported. Reported months are protected; later differences are not automatic corrections.</span></p></details><details id="rate-editor"><summary><span data-i18n="Reimbursement rate · change only when needed">Reimbursement rate · change only when needed</span></summary><label><span data-i18n="Final rate €/kWh from the selected month onwards">Final rate €/kWh from the selected month onwards</span><input id="claim-rate" type="number" min="0" max="10" step="0.0001"></label><button id="save-rate"><span data-i18n="Save rate">Save rate</span></button><p class="sheet-help"><span data-i18n="The employer reimbursement rate is separate from your home electricity price; VAT is not added to it.">The employer reimbursement rate is separate from your home electricity price; VAT is not added to it.</span></p></details></section>
@@ -267,7 +292,22 @@ class EnergyLedgerPanel extends HTMLElement {
     this.querySelector('#copy-email').onclick=()=>this.copyEmail();
     this.querySelector("#upload").onclick=()=>this.uploadInvoice();
     this.querySelector("#check").onclick=()=>this.checkStatus();
+    this.querySelector('#sync-google-sheets').onclick=()=>this.syncGoogleSheets();
     this.localize();
+    this.updateSheetsStatus();
+  }
+  updateSheetsStatus(status=null){
+    const el=this.querySelector('#google-sheets-status');if(!el)return;
+    const state=this._hass?.states?.['sensor.energy_ledger_report_sheets_sync_status'];
+    status=status || {...state?.attributes,state:state?.state || 'disabled'};
+    const labels={disabled:'Disabled',waiting:'Waiting for first sync',running:'Synchronizing',success:'Synchronized',error:'Sync failed'};
+    el.textContent=this.t(labels[status.state] || status.state)+' · '+this.t('Last sync: {0} · added: {1} · updated: {2} · unchanged: {3}',status.last_success?this.formatDateTime(status.last_success):this.t('not yet'),status.added||0,status.updated||0,status.unchanged||0)+(status.error?' · '+this.t(({google_sheets_api_disabled:'Google Sheets API is disabled in the service account project.',google_permission_denied:'The service account cannot access the spreadsheet.',google_sync_failed:'Synchronization failed. Check the connection and settings.',credentials_file_unreadable:'The private credential file could not be read.',worksheet_not_found:'The selected worksheet does not exist.',missing_or_duplicate_headers:'The data tab needs unique supported headers.',formula_in_managed_cell:'A managed cell contains a formula. Use a dedicated data tab.'})[status.error]||status.error):'');
+    this.querySelector('#sync-google-sheets').disabled=['disabled','running'].includes(status.state);
+  }
+  async syncGoogleSheets(){
+    const button=this.querySelector('#sync-google-sheets');button.disabled=true;
+    try{this.updateSheetsStatus(await this._hass.callApi('post','energy_ledger/sheets-sync',{}));}
+    catch(e){this.msg(this.errorText(e),true);button.disabled=false;}
   }
   async filePayload(file) {
     if(!file) return {data_base64:""};

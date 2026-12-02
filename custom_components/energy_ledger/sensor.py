@@ -6,6 +6,7 @@ from .const import DOMAIN
 from .values import timestamp_value
 
 FIELDS = {
+    "sheets_sync_status": (None,None),
     **{f"mileage_{key}": (None,"km") for key in ("predicted_final_odometer_km","excess_km","anchor_odometer_km")},
     "mileage_history_months": (None,None), "mileage_status": (None,None),
     "claim_status": (None,None), "reimbursement_rate": (None,"EUR/kWh"),
@@ -44,6 +45,7 @@ class LedgerSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self):
+        if self.key=="sheets_sync_status": return self.coordinator.sheets.status["state"]
         if self.key.startswith("mileage_"):
             data=self.coordinator.data.get("mileage_forecast") or {}
             key=self.key.removeprefix("mileage_")
@@ -65,6 +67,7 @@ class LedgerSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.key=="sheets_sync_status": return dict(self.coordinator.sheets.status)
         if self.key=="mileage_status":
             data=self.coordinator.data.get("mileage_forecast") or {}
             return {k:data.get(k) for k in ("model","anchor_month","anchor_odometer_km","history_counts","calibration","final","current_odometer_km","current_odometer_received_at")}
