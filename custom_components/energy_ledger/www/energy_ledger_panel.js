@@ -90,6 +90,8 @@ const PANEL_TRANSLATIONS = {
     "The file is larger than 15 MiB": "Datoteka je večja od 15 MiB",
     "Choose a PDF": "Izberi PDF",
     "Preparing and uploading PDF …": "Pripravljam in nalagam PDF …",
+    "This PDF has already been imported for {0}. No duplicate was created.": "Ta PDF je že uvožen za {0}. Podvojen zapis ni bil ustvarjen.",
+    "This PDF was already uploaded. Showing its existing processing status.": "Ta PDF je že naložen. Prikazano je obstoječe stanje obdelave.",
     "Import failed.": "Uvoz ni uspel.",
     "The PDF is too large (maximum 15 MiB).": "PDF je prevelik (največ 15 MiB).",
     "The selected file is not a valid PDF.": "Izbrana datoteka ni veljaven PDF.",
@@ -270,7 +272,7 @@ class EnergyLedgerPanel extends HTMLElement {
       <section id="expenses"><details id="expense-editor"><summary><span data-i18n="✎ Add public charging or another expense">✎ Add public charging or another expense</span></summary><div class="entry-grid"><label><span data-i18n="Type">Type</span><select id="expense-kind"><option value="PUBLIC" data-i18n="Public charging">Public charging</option><option value="OTHER" data-i18n="Other expense">Other expense</option></select></label><label><span data-i18n="Date">Date</span><input id="expense-date" type="date"></label><label><span data-i18n="Provider / category">Provider / category</span><input id="expense-provider" maxlength="200"></label><label><span data-i18n="Paid including VAT (€)">Paid including VAT (€)</span><input id="expense-gross" type="number" min="0" step="0.01"></label><label><span data-i18n="kWh (optional)">kWh (optional)</span><input id="expense-kwh" type="number" min="0.001" step="0.001"></label><label class="wide"><input id="expense-eligible" type="checkbox" style="width:auto"> <span data-i18n="Include in employer claim">Include in employer claim</span></label><label class="wide"><span data-i18n="Note (optional)">Note (optional)</span><input id="expense-notes" maxlength="2000"></label><button id="save-expense"><span data-i18n="Add entry">Add entry</span></button></div><p class="sheet-help"><span data-i18n="Other expenses are not automatically eligible for reimbursement. Unknown public charging kWh remain blank, not zero.">Other expenses are not automatically eligible for reimbursement. Unknown public charging kWh remain blank, not zero.</span></p></details><details><summary><span data-i18n="Entries for the selected month">Entries for the selected month</span></summary><ul id="expense-list"></ul></details></section>
       <section id="odometer-section"><details><summary><span data-i18n="Odometer · automatic from the selected entity; manual input only when needed">Odometer · automatic from the selected entity; manual input only when needed</span></summary><p id="odometer-current"></p><p id="odometer-month"></p><label><span data-i18n="Manual odometer reading (km)">Manual odometer reading (km)</span><input id="odometer-value" type="number" min="0" step="0.1"></label><label><span data-i18n="Reading date and time">Reading date and time</span><input id="odometer-date" type="datetime-local"></label><button id="save-odometer"><span data-i18n="Save reading">Save reading</span></button><p class="sheet-help"><span data-i18n="The reading and timestamp are actual observations, not forecasts. Mileage does not affect energy reimbursement.">The reading and timestamp are actual observations, not forecasts. Mileage does not affect energy reimbursement.</span></p></details></section>
       <section id="invoice-section"><details id="invoice-editor"><summary><span data-i18n="Import home electricity invoice PDF">Import home electricity invoice PDF</span></summary><p><span data-i18n="The invoice, Moj Elektro data and comparison are processed automatically. A home electricity invoice is separate from an employer claim.">The invoice, Moj Elektro data and comparison are processed automatically. A home electricity invoice is separate from an employer claim.</span></p><input id="invoice" type="file" accept="application/pdf"><button id="upload"><span data-i18n="Import PDF">Import PDF</span></button></details>
-        <div id="import-status" hidden><p id="import-label" role="status" aria-live="polite" aria-atomic="true"></p><progress id="import-progress" max="4" aria-label="Completed processing stages" data-i18n-aria-label="Completed processing stages"></progress>
+        <div id="import-status" hidden><p id="import-duplicate" role="status" aria-live="polite" aria-atomic="true" hidden></p><p id="import-label" role="status" aria-live="polite" aria-atomic="true"></p><progress id="import-progress" max="4" aria-label="Completed processing stages" data-i18n-aria-label="Completed processing stages"></progress>
           <ol id="stages"><li><span data-i18n="PDF received">PDF received</span></li><li><span data-i18n="Invoice parsed and validated">Invoice parsed and validated</span></li><li><span data-i18n="Moj Elektro and comparison">Moj Elektro and comparison</span></li><li><span data-i18n="Processing complete">Processing complete</span></li></ol>
           <p id="import-detail"></p><small id="import-meta"></small><br><button id="check" hidden><span data-i18n="Check status">Check status</span></button>
         </div></section>
@@ -321,9 +323,11 @@ class EnergyLedgerPanel extends HTMLElement {
     const button=this.querySelector("#upload");
     try{const file=this.querySelector("#invoice").files[0]; if(!file) throw new Error(this.t("Choose a PDF"));
       this._watchGeneration=(this._watchGeneration||0)+1;
+      this._duplicateJobId=null;
       button.disabled=true; this.showProgress({step:0,level:"working",label:this.t("Preparing and uploading PDF …")});
       const payload=await this.filePayload(file);
       const result=await this._hass.callApi("post","energy_ledger/invoice",{...payload,idempotency_key:`invoice-${payload.sha256}`});
+      this._duplicateJobId=result.already_uploaded?result.job_id:null;
       this.watchJob(result.job_id);}
     catch(e){this.showProgress({step:0,level:"error",terminal:true,label:this.t("Import failed."),error_code:this.errorText(e)});}
     finally {button.disabled=false}
@@ -338,6 +342,11 @@ class EnergyLedgerPanel extends HTMLElement {
   }
   showProgress(progress,job={}){
     this._lastProgress={progress,job};
+    const duplicate=this.querySelector('#import-duplicate');
+    duplicate.hidden=!job.job_id||job.job_id!==this._duplicateJobId;
+    duplicate.textContent=duplicate.hidden?'':job.state==='VALID'&&job.year_month
+      ?this.t('This PDF has already been imported for {0}. No duplicate was created.',job.year_month)
+      :this.t('This PDF was already uploaded. Showing its existing processing status.');
     const box=this.querySelector("#import-status"); box.hidden=false; box.dataset.level=progress.level;
     const label=this.querySelector("#import-label"); label.setAttribute("role",progress.level==="error"?"alert":"status"); label.textContent=this.t(progress.label);
     const bar=this.querySelector("#import-progress");

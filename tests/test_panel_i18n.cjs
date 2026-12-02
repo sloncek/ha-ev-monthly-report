@@ -59,6 +59,30 @@ test('backend import progress is translated without changing durable state',()=>
  p.hass=prefs('sl');assert.equal(p.querySelector('#import-label').textContent,progress.label);
  assert.equal(progress.label,'Račun je obdelan in primerjava z Moj Elektro je zaključena.');
 });
+test('duplicate PDF notice identifies the existing month, preserves failures and follows language changes',()=>{
+ const p=panel();p._duplicateJobId='existing-job';
+ const job={job_id:'existing-job',state:'VALID',year_month:'2026-10'};
+ const progress={step:4,level:'success',terminal:true,label:'Invoice processed and Moj Elektro comparison complete.'};
+ p.showProgress(progress,job);
+ assert.equal(p.querySelector('#import-duplicate').hidden,false);
+ assert.equal(p.querySelector('#import-duplicate').textContent,'This PDF has already been imported for 2026-10. No duplicate was created.');
+ p.hass=prefs('sl');
+ assert.equal(p.querySelector('#import-duplicate').textContent,'Ta PDF je že uvožen za 2026-10. Podvojen zapis ni bil ustvarjen.');
+ p.showProgress({step:1,level:'error',label:'Import failed.'},{job_id:'existing-job',state:'REVIEW'});
+ assert.match(p.querySelector('#import-duplicate').textContent,/že naložen/);
+ assert.equal(p.querySelector('#import-label').getAttribute('role'),'alert');
+ p.showProgress(progress,{...job,job_id:'new-job'});
+ assert.equal(p.querySelector('#import-duplicate').hidden,true);
+});
+test('upload response activates duplicate notice only for a replay and resets it for a new file',async()=>{
+ const p=panel();Object.defineProperty(p.querySelector('#invoice'),'files',{value:[{name:'invoice.pdf'}]});
+ p.filePayload=async()=>({sha256:'synthetic',data_base64:'synthetic'});
+ let replay=true;
+ p._hass.callApi=async()=>({job_id:'job',already_uploaded:replay});
+ p.watchJob=id=>p.showProgress({step:4,level:'success',label:'Complete'},{job_id:id,state:'VALID',year_month:'2026-10'});
+ await p.uploadInvoice();assert.equal(p.querySelector('#import-duplicate').hidden,false);
+ replay=false;await p.uploadInvoice();assert.equal(p.querySelector('#import-duplicate').hidden,true);
+});
 test('number, date, time and timezone preferences override language defaults',()=>{
  const p=panel('en',{number_format:'decimal_comma',date_format:'DMY',time_format:'24',time_zone:'server'});
  assert.equal(p.formatCell(1234.5,'home_kwh'),'1.234,500');
