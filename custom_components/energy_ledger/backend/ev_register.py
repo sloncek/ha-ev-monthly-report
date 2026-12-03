@@ -149,9 +149,11 @@ def get_register(db, month, conn=None):
         result["current_source_quality"] = live["source_quality"]
         result["pending_delta_verified"] = live["source_quality"] == "complete" and live["month_complete"]
         result["ready_to_report"] = False
-        result.update(mileage(conn, month))
-        return result
-    return live
+    else:
+        result = live
+    # Mileage and efficiency are live overlays, never amendments to a report.
+    result.update(mileage(conn, month, result.get("total_kwh")))
+    return result
 
 
 def add_expense(db, payload, actor):
@@ -272,12 +274,12 @@ def set_odometer(db, month, payload, actor):
         local = observed.astimezone(ZoneInfo(db.timezone))
         if observed.tzinfo is None or local.strftime("%Y-%m") != month:
             raise ValueError
-        if source != "manual" and local.day != calendar.monthrange(local.year, local.month)[1]:
+        if local.day != calendar.monthrange(local.year, local.month)[1]:
             raise ValueError
         if observed.astimezone(timezone.utc) > datetime.now(timezone.utc)+timedelta(minutes=5):
             raise ValueError
     except (ValueError, TypeError, AttributeError):
-        raise RegisterError("observed_at must be timezone-aware, in selected month and not in the future; automatic readings require the last local day")
+        raise RegisterError("observed_at must be timezone-aware, on the last local day of the selected month and not in the future")
     provenance = payload.get("provenance") or {}
     if not isinstance(provenance, dict):
         raise RegisterError("invalid odometer provenance")
@@ -285,9 +287,6 @@ def set_odometer(db, month, payload, actor):
         raise RegisterError("recorder odometer requires statistic provenance")
     with db.transaction() as conn:
         _ensure(conn, month)
-        frozen = conn.execute("SELECT snapshot_json FROM ev_register_month WHERE year_month=?", (month,)).fetchone()[0]
-        if frozen and source == "manual":
-            raise RegisterError("reported month odometer is immutable for manual edits", 409)
         all_readings = readings(conn)
         existing = all_readings.get(month)
         # Reviewed manual/legacy readings take precedence over automatic telemetry.
