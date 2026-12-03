@@ -44,6 +44,8 @@ In the sidebar report, select a month and enter your reimbursement rate, public 
 
 Reported months keep their original financial snapshots. Recovered automatic mileage is stored separately with its source and observation period, so odometer readings and distances can be corrected without changing reported reimbursement amounts. Explicit manual and reviewed legacy readings take precedence over automatic telemetry. Later energy corrections appear as a pending difference. Reimbursement rates and eligibility rules are user-supplied; the integration does not include a default employer tariff.
 
+To add or correct historical mileage, select the month and open **Odometer**. An administrator can save an actual month-end reading and its timestamp even when the month is **Reported**. New readings must fall on the last local calendar day of the selected month, must not be in the future, and must fit between earlier and later known readings. Existing historical records are retained. The correction updates mileage, consumption per 100 km and forecasts independently; reported amounts, balances, expenses and payment history remain locked. Monthly distance uses only consecutive monthly readings. Missing readings, unavailable energy totals and consumption with zero distance display as **—** rather than an estimate.
+
 ## Optional PDF invoices and Moj Elektro
 
 PDF parsing runs locally inside Home Assistant's executor. The parser currently supports a limited native-text GEN-I invoice layout. Scans, encrypted PDFs, invoices over 50 pages and unsupported layouts require manual review. Uploads are limited to 15 MiB; your HA HTTP limit may be lower. Check every parsed result before using it.

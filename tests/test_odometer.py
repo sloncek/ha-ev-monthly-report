@@ -115,10 +115,10 @@ def test_recovery_corrects_stale_baseline_and_missing_reported_mileage_without_r
     with db.connect() as conn:
         assert conn.execute('SELECT count(*) FROM audit_event').fetchone()[0] == audit_count
     assert snapshots(db) == original
-    # Manual edits and financial changes remain locked after reporting.
-    with pytest.raises(LedgerError) as error:
-        client.request('POST', '/api/v1/months/2025-11/odometer', json={**november, 'source': 'manual'})
-    assert error.value.status == 409
+    # Manual mileage corrections are independent of locked financial changes.
+    corrected = client.request('POST', '/api/v1/months/2025-11/odometer', json={**november, 'source': 'manual'})
+    assert corrected['odometer_source'] == 'manual'
+    assert snapshots(db) == original
     with pytest.raises(LedgerError):
         client.request('POST', '/api/v1/months/2025-11/reimbursement-rate', json={'rate_eur_per_kwh': '0.30'})
 

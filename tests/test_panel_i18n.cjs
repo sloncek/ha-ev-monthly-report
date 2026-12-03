@@ -105,6 +105,35 @@ test('decimal odometer readings and distances are visible without rounding to wh
  assert.equal(p.formatCell(1250,'monthly_distance_km'),'1,250');
  assert.equal(p.querySelector('#odometer-value').getAttribute('step'),'0.1');
 });
+test('reported mileage remains editable while every financial control stays locked',()=>{
+ const p=panel();p._registerData={...record,status:'REPORTED',reported_eur:'116.41'};
+ p.showRegister(p._registerData);p.applyEditingRules();
+ for(const id of ['#save-odometer','#odometer-value','#odometer-date'])assert.equal(p.querySelector(id).disabled,false,id);
+ for(const id of ['#save-reported','#reported-amount','#save-rate','#claim-rate','#save-expense','#expense-gross','#expense-eligible'])assert.equal(p.querySelector(id).disabled,true,id);
+ assert.match(p.querySelector('#month-heading').textContent,/finances locked/);
+ p._registerLoading=true;p.applyEditingRules();
+ for(const id of ['#save-odometer','#odometer-value','#odometer-date'])assert.equal(p.querySelector(id).disabled,true,id);
+});
+test('historical mileage save refreshes ledger and dependent views without a financial request',async()=>{
+ const p=panel();p._registerData={...record,status:'REPORTED'};
+ p.querySelector('#odometer-value').value='12345.6';p.querySelector('#odometer-date').value='2026-09-30T20:00';
+ const calls=[];let refreshed=false;
+ p._hass.callApi=async(method,path,body)=>calls.push({method,path,body});
+ p.syncRegister=async force=>{refreshed=force;};
+ await p.saveOdometer();
+ assert.equal(calls.length,1);assert.equal(calls[0].path,'energy_ledger/register-odometer');
+ assert.equal(calls[0].body.month,'2026-09');assert.equal(calls[0].body.odometer_km,'12345.6');
+ assert.equal(calls[0].body.source,'manual');assert.equal(refreshed,true);
+});
+test('missing mileage displays dashes and corrected mileage replaces them after refresh',()=>{
+ const p=panel();const missing={...record,status:'REPORTED',odometer_km:null,monthly_distance_km:null,consumption_kwh_per_100km:null};
+ p.showHistory([missing]);p.showRegister(missing);
+ let row=p.querySelector('#register-history tbody tr');assert.equal(row.children[1].textContent,'—');assert.equal(row.children[2].textContent,'—');
+ const corrected={...missing,odometer_km:39000.5,monthly_distance_km:1804.5,consumption_kwh_per_100km:25.3056};
+ p.showHistory([corrected]);p.showRegister(corrected);
+ row=p.querySelector('#register-history tbody tr');assert.equal(row.children[1].textContent,'39,000.5');assert.equal(row.children[2].textContent,'1,804.5');
+ assert.match(p.querySelector('#odometer-consumption').textContent,/25\.31/);
+});
 
 
 test('Sheets status and manual synchronization follow the user language',()=>{
